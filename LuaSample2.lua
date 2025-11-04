@@ -39,203 +39,203 @@ Bullet.__index = Bullet
 -- creates a new bullet instance and sets up its properties
 function Bullet.new(gun: Tool, shooter: Player, fireData: GameTypes.GunFireData)
 	-- get bullet model from assets
-	local bulletModel = BulletsFolder:FindFirstChild(gun.Name) or BulletsFolder:FindFirstChild("Default")
-	if not bulletModel then return nil end
+	local bulletModel = BulletsFolder:FindFirstChild(gun.Name) or BulletsFolder:FindFirstChild("Default") -- finds a bullet model matching gun name or defaults
+	if not bulletModel then return nil end -- exits if no bullet model found
 
 	-- clone and configure bullet
-	local bulletClone = bulletModel:Clone()
-	bulletClone.Transparency = 1
-	bulletClone.CanCollide = false
-	bulletClone.CanQuery = false
-	bulletClone.CanTouch = false
-	bulletClone.Anchored = true
-	bulletClone.CFrame = CFrame.new(fireData.Origin, fireData.Origin + fireData.Direction)
-	bulletClone.Parent = GunEffectsFolder
+	local bulletClone = bulletModel:Clone() -- clones the bullet model
+	bulletClone.Transparency = 1 -- makes the bullet invisible
+	bulletClone.CanCollide = false -- disables collision
+	bulletClone.CanQuery = false -- disables spatial queries
+	bulletClone.CanTouch = false -- disables touch events
+	bulletClone.Anchored = true -- anchors bullet in place initially
+	bulletClone.CFrame = CFrame.new(fireData.Origin, fireData.Origin + fireData.Direction) -- positions bullet at firing origin facing direction
+	bulletClone.Parent = GunEffectsFolder -- parents bullet to GunEffectsFolder in workspace
 
 	-- create bullet instance
 	local self = setmetatable({
-		Bullet = bulletClone,
-		Owner = shooter,
-		Origin = fireData.Origin,
-		Direction = fireData.Direction,
-		FireTime = fireData.FireTime,
-		BulletId = fireData.BulletId,
-		LastPosition = fireData.Origin,
-		Collided = false,
-	}, Bullet)
+		Bullet = bulletClone, -- stores bullet part
+		Owner = shooter, -- stores player who fired
+		Origin = fireData.Origin, -- stores starting position
+		Direction = fireData.Direction, -- stores travel direction
+		FireTime = fireData.FireTime, -- stores time fired
+		BulletId = fireData.BulletId, -- stores unique bullet ID
+		LastPosition = fireData.Origin, -- stores last frame position
+		Collided = false, -- collision flag
+	}, Bullet) -- sets metatable for methods
 
 	-- play firing sound
-	local hrp = shooter.Character and shooter.Character:FindFirstChild("HumanoidRootPart")
+	local hrp = shooter.Character and shooter.Character:FindFirstChild("HumanoidRootPart") -- finds humanoid root part
 	if hrp then
-		SoundPlayer.Play3D(SFX.Tools.Gun.Fire, hrp)
+		SoundPlayer.Play3D(SFX.Tools.Gun.Fire, hrp) -- plays gun fire sound at HRP
 	end
 
 	-- cleanup bullet after time
-	Debris:AddItem(bulletClone, 5)
+	Debris:AddItem(bulletClone, 5) -- schedules bullet to be removed after 5 seconds
 	bulletClone.Destroying:Once(function()
-		ThrownBullets[bulletClone] = nil
+		ThrownBullets[bulletClone] = nil -- removes bullet from table on destruction
 	end)
 
 	-- store bullet in table
-	ThrownBullets[bulletClone] = self
-	return self
+	ThrownBullets[bulletClone] = self -- adds bullet instance to ThrownBullets table
+	return self -- returns bullet instance
 end
 
 -- updates bullet position and checks for collision every frame
 function Bullet:Update()
 	-- calculate new position
-	local currentTime = workspace:GetServerTimeNow()
-	local elapsedTime = currentTime - self.FireTime
-	local travelDistance = BULLET_SPEED * elapsedTime
-	local newPosition = self.Origin + self.Direction * travelDistance
-	local newCFrame = CFrame.lookAt(newPosition, newPosition + self.Direction)
+	local currentTime = workspace:GetServerTimeNow() -- gets current server time
+	local elapsedTime = currentTime - self.FireTime -- calculates time since fired
+	local travelDistance = BULLET_SPEED * elapsedTime -- calculates distance traveled
+	local newPosition = self.Origin + self.Direction * travelDistance -- computes new bullet position
+	local newCFrame = CFrame.lookAt(newPosition, newPosition + self.Direction) -- creates new CFrame facing travel direction
 
 	-- move bullet
-	self.Bullet:PivotTo(newCFrame)
-	self:CheckCollision()
-	self.LastPosition = newPosition
+	self.Bullet:PivotTo(newCFrame) -- updates bullet position
+	self:CheckCollision() -- checks for collision at new position
+	self.LastPosition = newPosition -- updates last known position
 end
 
 -- checks if bullet collides with any object and handles effects
 function Bullet:CheckCollision()
 	-- prepare raycast parameters
-	local lastPos = self.LastPosition
-	local currentPos = self.Bullet.Position
+	local lastPos = self.LastPosition -- starting point for raycast
+	local currentPos = self.Bullet.Position -- end point for raycast
 
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { self.Bullet, self.Owner.Character :: any }
-	params.IgnoreWater = true
-	params.CollisionGroup = self.Owner.Character:GetAttribute("CollisionGroup") or "Bullet"
+	local params = RaycastParams.new() -- creates new raycast params
+	params.FilterType = Enum.RaycastFilterType.Exclude -- excludes specific instances
+	params.FilterDescendantsInstances = { self.Bullet, self.Owner.Character :: any } -- excludes bullet and shooter
+	params.IgnoreWater = true -- ignores water
+	params.CollisionGroup = self.Owner.Character:GetAttribute("CollisionGroup") or "Bullet" -- sets collision group
 
-	local ray = workspace:Raycast(lastPos, currentPos - lastPos, params)
-	if not ray then return end
+	local ray = workspace:Raycast(lastPos, currentPos - lastPos, params) -- performs raycast
+	if not ray then return end -- exits if no hit
 
 	-- mark collided
-	self.Collided = true
+	self.Collided = true -- sets collision flag
 
 	if ray.Instance then
 		-- play hit sound
-		SoundPlayer.Play3D(SFX.Tools.Gun.Hit, ray.Position)
+		SoundPlayer.Play3D(SFX.Tools.Gun.Hit, ray.Position) -- plays hit sound at collision
 
 		-- find enemy model
-		local enemyModel = ray.Instance:FindFirstAncestorWhichIsA("Model")
-		local enemy = enemyModel and Players:GetPlayerFromCharacter(enemyModel)
-		local isHeadshot = ray.Instance.Name == "Head"
+		local enemyModel = ray.Instance:FindFirstAncestorWhichIsA("Model") -- finds the model hit
+		local enemy = enemyModel and Players:GetPlayerFromCharacter(enemyModel) -- gets player from model
+		local isHeadshot = ray.Instance.Name == "Head" -- checks if head was hit
 
 		-- handle client visual effects
 		if IS_CLIENT then
-			if enemy and enemy:GetAttribute("InMatch") then
-				if self.Owner == Players.LocalPlayer and enemy ~= self.Owner then
+			if enemy and enemy:GetAttribute("InMatch") then -- checks if enemy is in match
+				if self.Owner == Players.LocalPlayer and enemy ~= self.Owner then -- ensures shooter is local and not self
 					task.spawn(function()
-						local strikeData: GameTypes.BulletStrikeData = {
-							BulletId = self.BulletId,
-							Position = ray.Position,
-							Target = enemy,
-							HitTime = workspace:GetServerTimeNow(),
+						local strikeData: GameTypes.BulletStrikeData = { -- prepares strike data
+							BulletId = self.BulletId, -- sets bullet ID
+							Position = ray.Position, -- sets hit position
+							Target = enemy, -- sets target
+							HitTime = workspace:GetServerTimeNow(), -- sets time
 						}
-						if isHeadshot then self:DisplayHeadshotVFX(ray.Instance) end
-						local success = Network.GunKill:InvokeServer(strikeData, isHeadshot)
-						if not success then warn("server rejected gun kill") end
+						if isHeadshot then self:DisplayHeadshotVFX(ray.Instance) end -- shows headshot effect if head
+						local success = Network.GunKill:InvokeServer(strikeData, isHeadshot) -- invokes server to handle kill
+						if not success then warn("server rejected gun kill") end -- warn if server rejects
 					end)
 				end
 			else
-				self:DisplayBulletImpact(ray)
+				self:DisplayBulletImpact(ray) -- shows impact effect if not enemy
 			end
 
 			if not isHeadshot then
-				self:DisplayHitVFX(ray.Position)
+				self:DisplayHitVFX(ray.Position) -- shows normal hit effect
 			end
 		end
 
 		-- handle practice targets
 		if enemyModel:GetAttribute("Target") then
 			task.spawn(function()
-				local strikeData: GameTypes.BulletStrikeData = {
-					BulletId = self.BulletId,
-					Position = ray.Position,
-					Target = enemyModel,
-					HitTime = workspace:GetServerTimeNow(),
+				local strikeData: GameTypes.BulletStrikeData = { -- prepares target strike data
+					BulletId = self.BulletId, -- bullet ID
+					Position = ray.Position, -- hit position
+					Target = enemyModel, -- target model
+					HitTime = workspace:GetServerTimeNow(), -- hit time
 				}
-				local success, result = Network.KillPracticeTargetGun:InvokeServer(strikeData)
-				if not success then warn("server rejected gun kill:", result) end
+				local success, result = Network.KillPracticeTargetGun:InvokeServer(strikeData) -- calls server
+				if not success then warn("server rejected gun kill:", result) end -- warn if rejected
 			end)
 		end
 	end
 
 	-- remove bullet after collision
-	self.Bullet:Destroy()
-	ThrownBullets[self.Bullet] = nil
+	self.Bullet:Destroy() -- destroys bullet part
+	ThrownBullets[self.Bullet] = nil -- removes bullet from table
 end
 
 -- displays a hit effect at the given position
 function Bullet:DisplayHitVFX(position: Vector3)
 	-- skip if too far
-	local playerDistance = EffectsHandler:GetDistanceFromPlayer(position)
-	if self.Owner ~= Players.LocalPlayer and playerDistance > 200 then return end
+	local playerDistance = EffectsHandler:GetDistanceFromPlayer(position) -- calculates distance from local player
+	if self.Owner ~= Players.LocalPlayer and playerDistance > 200 then return end -- skips effect if too far
 
 	-- clone effect and emit
-	local hitEffect = VFX.Tools.Knife.KnifeImpact:Clone()
-	hitEffect.Position = position
-	hitEffect.Anchored = true
-	hitEffect.Parent = GunEffectsFolder
+	local hitEffect = VFX.Tools.Knife.KnifeImpact:Clone() -- clones hit effect
+	hitEffect.Position = position -- sets effect position
+	hitEffect.Anchored = true -- anchors effect
+	hitEffect.Parent = GunEffectsFolder -- parents effect
 
-	EffectsHandler:EmitAllParticles(hitEffect, nil, 2)
-	Debris:AddItem(hitEffect, 5)
+	EffectsHandler:EmitAllParticles(hitEffect, nil, 2) -- emits particles
+	Debris:AddItem(hitEffect, 5) -- cleans up effect
 end
 
 -- displays a headshot effect on the hit part
 function Bullet:DisplayHeadshotVFX(head: BasePart)
 	-- skip if too far
-	local playerDistance = EffectsHandler:GetDistanceFromPlayer(head.Position)
-	if self.Owner ~= Players.LocalPlayer and playerDistance > 200 then return end
+	local playerDistance = EffectsHandler:GetDistanceFromPlayer(head.Position) -- calculates distance
+	if self.Owner ~= Players.LocalPlayer and playerDistance > 200 then return end -- skip if too far
 
-	local hitEffect = VFX.Tools.Gun.Headshot:Clone()
-	hitEffect.Parent = head
+	local hitEffect = VFX.Tools.Gun.Headshot:Clone() -- clones headshot effect
+	hitEffect.Parent = head -- parents to head
 
 	-- enable particle emitters
 	task.spawn(function()
 		for _, emitter in hitEffect:GetChildren() do
 			if emitter:IsA("ParticleEmitter") then
-				emitter.Enabled = true
-				emitter.ZOffset += 2
+				emitter.Enabled = true -- enable emitter
+				emitter.ZOffset += 2 -- adjust Z offset
 			end
 		end
-		task.wait(1)
+		task.wait(1) -- wait 1 second
 		for _, emitter in hitEffect:GetChildren() do
-			if emitter:IsA("ParticleEmitter") then emitter.Enabled = false end
+			if emitter:IsA("ParticleEmitter") then emitter.Enabled = false end -- disable emitter
 		end
 	end)
 
-	Debris:AddItem(hitEffect, 5)
+	Debris:AddItem(hitEffect, 5) -- cleanup after 5 seconds
 end
 
 -- displays a bullet impact effect at the hit location
 function Bullet:DisplayBulletImpact(ray: RaycastResult)
 	-- skip if too far
-	local playerDistance = EffectsHandler:GetDistanceFromPlayer(ray.Position)
-	if self.Owner ~= Players.LocalPlayer and playerDistance > 200 then return end
+	local playerDistance = EffectsHandler:GetDistanceFromPlayer(ray.Position) -- calculate distance
+	if self.Owner ~= Players.LocalPlayer and playerDistance > 200 then return end -- skip if too far
 
 	-- clone impact effect
-	local impactEffect = VFX.Tools.Gun.BulletImpact:Clone()
-	impactEffect.CFrame = CFrame.new(ray.Position, ray.Position + ray.Normal)
-	impactEffect.Parent = GunEffectsFolder
+	local impactEffect = VFX.Tools.Gun.BulletImpact:Clone() -- clone impact
+	impactEffect.CFrame = CFrame.new(ray.Position, ray.Position + ray.Normal) -- set position
+	impactEffect.Parent = GunEffectsFolder -- parent to folder
 
-	EffectsHandler:EmitAllParticles(impactEffect, nil, 2)
-	Debris:AddItem(impactEffect, 5)
+	EffectsHandler:EmitAllParticles(impactEffect, nil, 2) -- emit particles
+	Debris:AddItem(impactEffect, 5) -- cleanup after 5 seconds
 end
 
 -- removes the bullet from the game and cleans up 
 function Bullet:Cleanup()
-	ThrownBullets[self.Bullet] = nil
-	self.Bullet:Destroy()
+	ThrownBullets[self.Bullet] = nil -- remove from table
+	self.Bullet:Destroy() -- destroy bullet part
 end
 
 -- update all bullets 
 RunService.RenderStepped:Connect(function()
-	for _, bullet in pairs(ThrownBullets) do
+	for _, bullet in pairs(ThrownBullets) do -- iterate bullets
 		if not bullet.Collided then
-			bullet:Update()
+			bullet:Update() -- update position and check collision
 		end
 	end
 end)
@@ -243,8 +243,8 @@ end)
 -- fire a new bullet
 if IS_CLIENT then
 	Network.FireGunClient.OnClientEvent:Connect(function(gun, shooter, fireData)
-		Bullet.new(gun, shooter, fireData)
+		Bullet.new(gun, shooter, fireData) -- create new bullet instance
 	end)
 end
 
-return Bullet
+return Bullet -- returns Bullet module
